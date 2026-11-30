@@ -1,0 +1,44 @@
+{
+  "fish": {
+    "name": "公子小丑鱼",
+    "points": 24,
+    "weight": 1,
+    "xp": 1,
+    "radius": 18
+  },
+  "star": {
+    "name": "蓝指海星",
+    "points": 30,
+    "weight": 1,
+    "xp": 1,
+    "radius": 21
+  },
+  "jelly": {
+    "name": "海月水母",
+    "points": 35,
+    "weight": 1,
+    "xp": 1,
+    "radius": 22
+  },
+  "horse": {
+    "name": "黄海马",
+    "points": 45,
+    "weight": 2,
+    "xp": 2,
+    "radius": 18
+  },
+  "eel": {
+    "name": "斑点花园鳗",
+    "points": 60,
+    "weight": 2,
+    "xp": 2,
+    "radius": 23
+  },
+  "octopus": {
+    "name": "椰子章鱼",
+    "points": 80,
+    "weight": 3,
+    "xp": 2,
+    "radius": 29
+  }
+}

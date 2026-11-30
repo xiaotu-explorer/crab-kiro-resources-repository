@@ -1,0 +1,369 @@
+[
+  {
+    "id": "1-1",
+    "name": "第一钳",
+    "seconds": 50,
+    "goal": 145,
+    "jelly": 44,
+    "horse": 62,
+    "required": "",
+    "slots": [
+      {
+        "id": 1,
+        "type": "star",
+        "x": 480,
+        "y": 461,
+        "once": false
+      },
+      {
+        "id": 2,
+        "type": "fish",
+        "x": 466,
+        "y": 187,
+        "once": false
+      },
+      {
+        "id": 3,
+        "type": "fish",
+        "x": 611,
+        "y": 212,
+        "once": false
+      },
+      {
+        "id": 4,
+        "type": "star",
+        "x": 339,
+        "y": 461,
+        "once": false
+      },
+      {
+        "id": 5,
+        "type": "octopus",
+        "x": 621,
+        "y": 450,
+        "once": false
+      },
+      {
+        "id": 6,
+        "type": "fish",
+        "x": 728,
+        "y": 318,
+        "once": false
+      }
+    ]
+  },
+  {
+    "id": "1-2",
+    "name": "展缸边",
+    "seconds": 52,
+    "goal": 160,
+    "jelly": 44.4,
+    "horse": 62.5,
+    "required": "",
+    "slots": [
+      {
+        "id": 1,
+        "type": "star",
+        "x": 427,
+        "y": 461,
+        "once": false
+      },
+      {
+        "id": 2,
+        "type": "fish",
+        "x": 438,
+        "y": 175,
+        "once": false
+      },
+      {
+        "id": 3,
+        "type": "jelly",
+        "x": 631,
+        "y": 224,
+        "once": false
+      },
+      {
+        "id": 4,
+        "type": "fish",
+        "x": 176,
+        "y": 298,
+        "once": false
+      },
+      {
+        "id": 5,
+        "type": "star",
+        "x": 533,
+        "y": 461,
+        "once": false
+      },
+      {
+        "id": 6,
+        "type": "octopus",
+        "x": 639,
+        "y": 450,
+        "once": false
+      },
+      {
+        "id": 7,
+        "type": "eel",
+        "x": 321,
+        "y": 452,
+        "once": false
+      }
+    ]
+  },
+  {
+    "id": "1-3",
+    "name": "椰子压阵",
+    "seconds": 54,
+    "goal": 170,
+    "jelly": 44.7,
+    "horse": 63,
+    "required": "",
+    "slots": [
+      {
+        "id": 1,
+        "type": "fish",
+        "x": 297,
+        "y": 190,
+        "once": false
+      },
+      {
+        "id": 2,
+        "type": "jelly",
+        "x": 487,
+        "y": 195,
+        "once": false
+      },
+      {
+        "id": 3,
+        "type": "star",
+        "x": 533,
+        "y": 461,
+        "once": false
+      },
+      {
+        "id": 4,
+        "type": "octopus",
+        "x": 321,
+        "y": 450,
+        "once": false
+      },
+      {
+        "id": 5,
+        "type": "octopus",
+        "x": 427,
+        "y": 450,
+        "once": false
+      },
+      {
+        "id": 6,
+        "type": "eel",
+        "x": 639,
+        "y": 452,
+        "once": false
+      },
+      {
+        "id": 7,
+        "type": "fish",
+        "x": 288,
+        "y": 437,
+        "once": false
+      }
+    ]
+  },
+  {
+    "id": "1-4",
+    "name": "交接班",
+    "seconds": 56,
+    "goal": 185,
+    "jelly": 45.1,
+    "horse": 63.5,
+    "required": "",
+    "slots": [
+      {
+        "id": 1,
+        "type": "star",
+        "x": 533,
+        "y": 461,
+        "once": false
+      },
+      {
+        "id": 2,
+        "type": "fish",
+        "x": 522,
+        "y": 175,
+        "once": false
+      },
+      {
+        "id": 3,
+        "type": "jelly",
+        "x": 329,
+        "y": 224,
+        "once": false
+      },
+      {
+        "id": 4,
+        "type": "fish",
+        "x": 784,
+        "y": 298,
+        "once": false
+      },
+      {
+        "id": 5,
+        "type": "star",
+        "x": 427,
+        "y": 461,
+        "once": false
+      },
+      {
+        "id": 6,
+        "type": "octopus",
+        "x": 321,
+        "y": 450,
+        "once": false
+      },
+      {
+        "id": 7,
+        "type": "eel",
+        "x": 639,
+        "y": 452,
+        "once": false
+      }
+    ]
+  },
+  {
+    "id": "1-5",
+    "name": "点名下班",
+    "seconds": 58,
+    "goal": 200,
+    "jelly": 45.4,
+    "horse": 64,
+    "required": "octopus",
+    "slots": [
+      {
+        "id": 1,
+        "type": "fish",
+        "x": 334,
+        "y": 215,
+        "once": false
+      },
+      {
+        "id": 2,
+        "type": "star",
+        "x": 427,
+        "y": 461,
+        "once": false
+      },
+      {
+        "id": 3,
+        "type": "jelly",
+        "x": 624,
+        "y": 229,
+        "once": false
+      },
+      {
+        "id": 4,
+        "type": "eel",
+        "x": 321,
+        "y": 452,
+        "once": false
+      },
+      {
+        "id": 5,
+        "type": "octopus",
+        "x": 533,
+        "y": 450,
+        "once": true
+      },
+      {
+        "id": 6,
+        "type": "star",
+        "x": 639,
+        "y": 461,
+        "once": false
+      },
+      {
+        "id": 7,
+        "type": "fish",
+        "x": 325,
+        "y": 462,
+        "once": false
+      },
+      {
+        "id": 8,
+        "type": "horse",
+        "x": 617,
+        "y": 433,
+        "once": false
+      }
+    ]
+  },
+  {
+    "id": "2-1",
+    "name": "侧门通道",
+    "seconds": 60,
+    "goal": 215,
+    "jelly": 45.8,
+    "horse": 64.5,
+    "required": "",
+    "slots": [
+      {
+        "id": 1,
+        "type": "jelly",
+        "x": 328,
+        "y": 198,
+        "once": false
+      },
+      {
+        "id": 2,
+        "type": "fish",
+        "x": 473,
+        "y": 187,
+        "once": false
+      },
+      {
+        "id": 3,
+        "type": "star",
+        "x": 533,
+        "y": 461,
+        "once": false
+      },
+      {
+        "id": 4,
+        "type": "horse",
+        "x": 211,
+        "y": 310,
+        "once": false
+      },
+      {
+        "id": 5,
+        "type": "octopus",
+        "x": 427,
+        "y": 450,
+        "once": false
+      },
+      {
+        "id": 6,
+        "type": "eel",
+        "x": 639,
+        "y": 452,
+        "once": false
+      },
+      {
+        "id": 7,
+        "type": "star",
+        "x": 321,
+        "y": 461,
+        "once": false
+      },
+      {
+        "id": 8,
+        "type": "fish",
+        "x": 642,
+        "y": 450,
+        "once": false
+      }
+    ]
+  }
+]

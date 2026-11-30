@@ -1,0 +1,182 @@
+{
+  "S01": {
+    "type": "speed",
+    "title": "急出钳",
+    "condition": "所有出钳",
+    "effect": "每次出钳快 18%。"
+  },
+  "S02": {
+    "type": "speed",
+    "title": "快卷轴",
+    "condition": "所有回钳",
+    "effect": "每次回钳快 12%。"
+  },
+  "S03": {
+    "type": "speed",
+    "title": "空程返航",
+    "condition": "空钳返回",
+    "effect": "空钳返回时再快 35%。"
+  },
+  "S04": {
+    "type": "speed",
+    "title": "滑轨鞋",
+    "condition": "解锁横移后",
+    "effect": "在平台上移动快 25%。"
+  },
+  "S05": {
+    "type": "speed",
+    "title": "轻装快递",
+    "condition": "轻型同事",
+    "effect": "拉回轻型同事时快 30%。"
+  },
+  "S06": {
+    "type": "speed",
+    "title": "连班接力",
+    "condition": "上一钳成功",
+    "effect": "上一钳成功后，下一次出钳快 30%。"
+  },
+  "S07": {
+    "type": "speed",
+    "title": "追秒",
+    "condition": "剩余 ≤30 秒",
+    "effect": "剩余 30 秒内，出钳和回钳快 18%。"
+  },
+  "S08": {
+    "type": "speed",
+    "title": "趁热开工",
+    "condition": "每关首 25 秒",
+    "effect": "开场前 25 秒，出钳和回钳快 20%。"
+  },
+  "P01": {
+    "type": "power",
+    "title": "双臂绞盘",
+    "condition": "中型或重型",
+    "effect": "拉回中型或重型同事时快 22%。"
+  },
+  "P02": {
+    "type": "power",
+    "title": "重载滑轮",
+    "condition": "重型同事",
+    "effect": "拉回重型同事时快 38%。"
+  },
+  "P03": {
+    "type": "power",
+    "title": "稳托架",
+    "condition": "中型同事",
+    "effect": "拉回中型同事时快 32%。"
+  },
+  "P04": {
+    "type": "power",
+    "title": "深水起吊",
+    "condition": "深水区",
+    "effect": "从深水区拉回同事时快 22%。"
+  },
+  "P05": {
+    "type": "power",
+    "title": "重件津贴",
+    "condition": "重型同事",
+    "effect": "每带回一名重型同事，多得 18 分。"
+  },
+  "P06": {
+    "type": "power",
+    "title": "中件津贴",
+    "condition": "中型同事",
+    "effect": "每带回一名中型同事，多得 12 分。"
+  },
+  "P07": {
+    "type": "power",
+    "title": "重货接力",
+    "condition": "连续交付重件",
+    "effect": "连续带回中型或重型同事，从第 2 名起每名多得 16 分。"
+  },
+  "P08": {
+    "type": "power",
+    "title": "临门起重",
+    "condition": "最后 30 秒",
+    "effect": "最后 30 秒，拉回中型或重型同事时快 35%。"
+  },
+  "R01": {
+    "type": "range",
+    "title": "宽钳口",
+    "condition": "随时",
+    "effect": "钳口始终大 15%。"
+  },
+  "R02": {
+    "type": "range",
+    "title": "延长绳",
+    "condition": "随时",
+    "effect": "绳长增加 45 像素，钳口大 5%。"
+  },
+  "R03": {
+    "type": "range",
+    "title": "广角轴",
+    "condition": "摆钳时",
+    "effect": "左右各多摆 6 度，钳口大 5%。"
+  },
+  "R04": {
+    "type": "range",
+    "title": "深水开钳",
+    "condition": "深水区",
+    "effect": "进入深水区后，钳口再大 15%。"
+  },
+  "R05": {
+    "type": "range",
+    "title": "侧翼开钳",
+    "condition": "侧向出钳",
+    "effect": "向侧面出钳时，钳口再大 10%。"
+  },
+  "R06": {
+    "type": "range",
+    "title": "追游网",
+    "condition": "上钳带回水母或海马",
+    "effect": "带回水母或海马后，下一钳的钳口大 15%。"
+  },
+  "R07": {
+    "type": "range",
+    "title": "探底夹",
+    "condition": "沙底附近",
+    "effect": "靠近沙底时，钳口再大 15%。"
+  },
+  "R08": {
+    "type": "range",
+    "title": "补救钳",
+    "condition": "上一钳落空",
+    "effect": "空钳返回后，下一钳的钳口大 20%。"
+  },
+  "G01": {
+    "type": "general",
+    "title": "计件单",
+    "condition": "每次成功交付",
+    "effect": "每带回一名同事，多得 5 分。"
+  },
+  "G02": {
+    "type": "general",
+    "title": "优秀员工",
+    "condition": "每次成功交付",
+    "effect": "每名同事的基础积分增加 10%。"
+  },
+  "G03": {
+    "type": "general",
+    "title": "带薪实习",
+    "condition": "每成功交付 4 次",
+    "effect": "每带回 4 名同事，多得 1 点经验。"
+  },
+  "G04": {
+    "type": "general",
+    "title": "连续签到",
+    "condition": "连续成功交付",
+    "effect": "连续抓中时，每第 3 名同事多得 15 分。"
+  },
+  "G05": {
+    "type": "general",
+    "title": "夜班补助",
+    "condition": "剩余 ≤20 秒",
+    "effect": "最后 20 秒，每带回一名同事多得 12 分。"
+  },
+  "G06": {
+    "type": "general",
+    "title": "快速补岗",
+    "condition": "普通槽交付",
+    "effect": "普通同事被带回后，2 秒就能补位。"
+  }
+}
