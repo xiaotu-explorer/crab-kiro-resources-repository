@@ -219,6 +219,30 @@ func card_rules() -> void:
 	game.show_buffs()
 	check(game.screen=="buffs" and not a.active,"buff list pauses arena")
 
+func card_description_layout() -> void:
+	var ids: Array = game.cards.keys()
+	for start in range(0, ids.size(), 3):
+		var offer := ids.slice(start, start + 3)
+		p.state.pending = offer
+		game.show_cards("levels")
+		await process_frame
+		var labels := {}
+		var buttons := []
+		for child in game.stage.get_children():
+			if child is Label: labels[child.text] = child
+			if child is TextureButton: buttons.append(child)
+		for i in offer.size():
+			var card: Dictionary = game.cards[offer[i]]
+			var effect: Label = labels.get(card.effect)
+			var fits := false
+			if effect != null and i < buttons.size():
+				var height := (effect.get_line_count() - 1) * effect.get_theme_constant("line_spacing")
+				for line in effect.get_line_count():
+					height += effect.get_line_height(line)
+				fits = height <= effect.size.y and effect.get_rect().end.y <= buttons[i].position.y
+			check(fits, "complete description above choice button: " + card.title)
+	p.state.pending = []
+
 func old_save_and_settings() -> void:
 	var prior := ConfigFile.new()
 	prior.set_value("progress","state",{"version":1,"story":true,"tutorial":true,"unlocked":2,"cards":["P01"],"level":3,"xp":2,"pending":["S01","R01"],"entry":11,"last_delivery":3})
@@ -243,6 +267,7 @@ func run() -> void:
 	campaign()
 	movement_and_goals()
 	card_rules()
+	await card_description_layout()
 	old_save_and_settings()
 	close_game()
 	await process_frame

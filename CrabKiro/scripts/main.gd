@@ -439,15 +439,16 @@ func show_cards(destination: String) -> void:
 	for i in count:
 		var id: String = profile.state.pending[i]
 		var card: Dictionary = cards[id]
-		var x := 480.0+(i-(count-1)/2.0)*236.0-96
-		picture("card",Rect2(x,153,192,238))
-		picture("card_title",Rect2(x+45,122,102,54))
-		if card.type == "general": words("通用",Rect2(x+47,184,98,48),24,GOLD)
-		else: picture(card.type,Rect2(x+72,184,48,48))
-		words(card.title,Rect2(x+6,238,180,34),21)
-		words(card.effect,Rect2(x+16,277,160,50),16)
-		image_button("choose",func(): pick_card(i),Rect2(x+56,340,80,34))
-		sea_words("按 %d" % (i+1),Rect2(x,398,192,29),15)
+		var center_x := 480.0 + (i - (count - 1) / 2.0) * 260.0
+		picture("card", Rect2(center_x - 118, 140, 236, 286))
+		picture("card_title", Rect2(center_x - 51, 108, 102, 54))
+		if card.type == "general": words("通用", Rect2(center_x - 49, 167, 98, 48), 24, GOLD)
+		else: picture(card.type, Rect2(center_x - 24, 167, 48, 48))
+		words(card.title, Rect2(center_x - 104, 219, 208, 38), 21)
+		var effect := words(card.effect, Rect2(center_x - 102, 260, 204, 104), 16)
+		effect.clip_text = false
+		image_button("choose", func(): pick_card(i), Rect2(center_x - 40, 372, 80, 34))
+		sea_words("按 %d" % (i + 1), Rect2(center_x - 118, 433, 236, 30), 15)
 
 func pick_card(i: int) -> void:
 	if i < 0 or i >= profile.state.pending.size(): return

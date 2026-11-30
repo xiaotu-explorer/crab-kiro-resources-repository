@@ -1,4 +1,4 @@
-# 敢蟹有你 · 首章试玩版 0.2.0
+# 敢蟹有你 · 首章试玩版 0.2.1
 
 在 1-1 读序章与三页教学，随后可依次通关第一章五关和第二章第一关。各关提前达标后可以继续抓捕，到零才结算。2-1 通关后回第二章选关，保留 2-2 的解锁进度，供下一版接续。
 
@@ -25,14 +25,14 @@ macOS 解压后打开「敢蟹有你.app」，Windows x64 解压后打开 CrabKi
 
 默认进度位于 macOS 的 `~/Library/Application Support/CrabKiro/progress.cfg` 或 Windows 的 `%APPDATA%/CrabKiro/progress.cfg`。设置另存为 settings.cfg。支持 0.1.0 的已读剧情、已获卡牌、经验、解锁关和未领取候选；正常失败保留局外成长。新游戏覆盖前会二次确认。
 
-从工程目录运行以下命令。godot 指 4.5.1 可执行文件，导出前建立同级 KiroBuilds/M2 文件夹，或在编辑器中选择输出位置。两套测试使用临时进度档。
+从工程目录运行以下命令。godot 指 4.5.1 可执行文件，导出前建立同级 KiroBuilds/v0.2.1 文件夹，或在编辑器中选择输出位置。两套测试使用临时进度档。
 
 ```sh
 godot --headless --import
 godot --headless --script res://tests/first_shift.gd
 godot --headless --script res://tests/chapter_one.gd
-godot --headless --export-release "macOS" ../KiroBuilds/M2/CrabKiro-macOS.zip
-godot --headless --export-release "Windows Desktop" ../KiroBuilds/M2/CrabKiro.exe
+godot --headless --export-release "macOS" ../KiroBuilds/v0.2.1/CrabKiro-macOS.zip
+godot --headless --export-release "Windows Desktop" ../KiroBuilds/v0.2.1/CrabKiro.exe
 ```
 
 ## 数据与署名
