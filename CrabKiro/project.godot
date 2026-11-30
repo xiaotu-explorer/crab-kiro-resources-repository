@@ -1,0 +1,36 @@
+config_version=5
+
+[application]
+config/name="敢蟹有你"
+config/version="0.2.0"
+config/features=PackedStringArray("4.5", "GL Compatibility")
+config/use_custom_user_dir=true
+config/custom_user_dir_name="CrabKiro"
+run/main_scene="res://main.tscn"
+config/icon="res://assets/icon.png"
+boot_splash/show_image=false
+
+[display]
+window/size/viewport_width=960
+window/size/viewport_height=540
+window/stretch/mode="canvas_items"
+window/stretch/aspect="keep"
+
+[gui]
+theme/custom_font="res://assets/ui.ttf"
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.06,0.38,0.58,1)
+textures/vram_compression/import_etc2_astc=true
+
+[input]
+move_left={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":65), Object(InputEventKey,"keycode":4194319)]
+}
+move_right={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":68), Object(InputEventKey,"keycode":4194321)]
+}
