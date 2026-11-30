@@ -75,7 +75,15 @@ func run() -> void:
 	game.enter_level()
 	check(game.screen=="story" and game.story.size()==25,"full prologue")
 	check(game.story_text.get_rect().end.y <= 446,"dialogue stays above the continue hint")
-	for n in 50: press(KEY_SPACE)
+	for paragraph in game.story:
+		press(KEY_SPACE)
+		var label: Label = game.story_text
+		var height := (label.get_line_count() - 1) * label.get_theme_constant("line_spacing")
+		for line in label.get_line_count():
+			height += label.get_line_height(line)
+		check(label.text == paragraph[1] and label.visible_characters == label.text.length()
+				and height <= label.size.y, "full paragraph fits: " + str(game.page + 1))
+		press(KEY_SPACE)
 	check(game.screen=="guide","story leads to guide")
 	for n in 2: press(KEY_SPACE)
 	a._physics_process(1.0)

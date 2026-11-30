@@ -325,7 +325,7 @@ func story_page() -> void:
 	words("序章　全员下班",Rect2(42,22,260,40),22,INK,HORIZONTAL_ALIGNMENT_LEFT)
 	words("按住 Ctrl 跳过",Rect2(736,26,181,35),15)
 	words(who if not who.begins_with("旁白") else "",Rect2(141,322,675,30),18,INK,HORIZONTAL_ALIGNMENT_LEFT)
-	story_text = words(story[page][1],Rect2(141,357,672,83),17,INK,HORIZONTAL_ALIGNMENT_LEFT)
+	story_text = words(story[page][1],Rect2(141,353,672,92),17,INK,HORIZONTAL_ALIGNMENT_LEFT)
 	story_text.visible_characters = 0
 	story_chars = 0
 	words("空格 / 点击继续　›",Rect2(617,446,180,25),13)
