@@ -2,6 +2,7 @@ extends RefCounted
 
 const Catalog = preload("res://scripts/catalog.gd")
 const MAX_LEVEL := 31
+const STORY_AFTER := {10:["排查真凶"],20:["撕开真相"],25:["掀翻水族馆","真正的下班"]}
 var pool: Dictionary = Catalog.read_json("cards")
 var rng := RandomNumberGenerator.new()
 var path: String
@@ -14,15 +15,31 @@ func _init(save_path := "user://progress.cfg") -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(path) == OK:
 		var stored = cfg.get_value("progress", "state", {})
-		if stored is Dictionary and stored.get("version") in [1,2]:
+		if stored is Dictionary and int(stored.get("version",0)) in [0,1,2,3] and stored.has("unlocked"):
+			var version := int(stored.get("version",0))
 			state.merge(stored, true)
-			if state.version == 1:
-				state.destination = state.unlocked
-				state.version = 2
+			if version == 0:
+				# The four-slot prototype used a linear, one-based level number.
+				var old := clampi(state.unlocked,1,21)
+				var slot := (old-1)%4+1
+				state.unlocked = mini(25, floori((old-1)/4.0)*5 + (5 if slot==4 else slot))
+				state.cleared = old == 21
+				var known := []
+				for id in state.cards:
+					if pool.has(id) and not known.has(id): known.append(id)
+				state.cards = known
+				state.level = known.size()+1
+				state.pending = []
+				for milestone in STORY_AFTER:
+					if milestone < state.unlocked or state.cleared:
+						state.read_stories.append_array(STORY_AFTER[milestone])
+			if version <= 1: state.destination = state.unlocked
+			state.version = 3
 			exists = true
+			if version < 3: save()
 
 func defaults() -> Dictionary:
-	return {"version":2,"story":false,"tutorial":false,"movement_tip":false,"unlocked":1,
+	return {"version":3,"cleared":false,"read_stories":[],"story_queue":[],"story":false,"tutorial":false,"movement_tip":false,"unlocked":1,
 		"destination":1,"level":1,"xp":0,"cards":[],"pending":[],"entry":0,"last_delivery":0,
 		"entry_seed":0}
 
@@ -47,9 +64,21 @@ func start_entry(number: int) -> void:
 	save()
 
 func complete(number: int) -> void:
-	state.unlocked = maxi(state.unlocked,number+1)
-	state.destination = number+1
+	var first: bool = number == state.unlocked and not state.cleared
+	if first:
+		for title in STORY_AFTER.get(number, []):
+			if not state.read_stories.has(title) and not state.story_queue.has(title):
+				state.story_queue.append(title)
+	state.unlocked = maxi(state.unlocked,mini(number+1,25))
+	state.destination = mini(number+1,25)
+	if number == 25: state.cleared = true
 	update_offer()
+	save()
+
+func read_scene(title: String) -> void:
+	if state.story_queue.is_empty() or state.story_queue.front() != title: return
+	state.story_queue.pop_front()
+	state.read_stories.append(title)
 	save()
 
 func threshold() -> int:

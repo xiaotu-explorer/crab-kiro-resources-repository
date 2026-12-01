@@ -1,5 +1,7 @@
 extends Node2D
 
+signal reward_started
+signal cast_started
 signal caught
 signal delivered(kind: String, serial: int)
 signal finished(won: bool)
@@ -7,6 +9,7 @@ signal needs_card
 
 const Catalog = preload("res://scripts/catalog.gd")
 const SCORE_FONT = preload("res://assets/ui.ttf")
+const CHAPTER_TINTS := [Color.WHITE, Color("#dbefff"), Color("#dcf4eb"), Color("#ebe2ff"), Color("#fff0d6")]
 const START := Vector2(480,140)
 const RETURN_SPEED := [950.0,500.0,390.0,300.0]
 enum Phase { SWING, EXTEND, RETRACT }
@@ -40,10 +43,19 @@ var serial := 0
 var entry := 0
 var flashes: Array = []
 var latch_time := 0.0
+var motion_time := 0.0
+var bonus_left := 0.0
+var bonus_used := false
+var sp_rolled := false
+var sp_left := 0.0
+var sp_index := -1
+var event_rng := RandomNumberGenerator.new()
+var departures: Array = []
+var walking := false
 
 func _ready() -> void:
 	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
-	for id in ["sea","platform","fish","star","octopus","jelly","horse","eel","eel_held","body","joint_tile","joint_rest","claw_4frames","win"]:
+	for id in ["sea","platform","fish","star","octopus","jelly","horse","eel","eel_held","urchin","body","joint_tile","joint_rest","claw_4frames","win"]:
 		textures[id] = Catalog.image(id)
 
 func begin(save_profile, level_number := 1) -> void:
@@ -59,6 +71,15 @@ func begin(save_profile, level_number := 1) -> void:
 	profile = save_profile
 	profile.start_entry(number)
 	entry = profile.state.entry
+	event_rng.seed = profile.state.entry_seed
+	motion_time = 0.0
+	bonus_left = 0.0
+	bonus_used = false
+	sp_rolled = false
+	sp_left = 0.0
+	sp_index = -1
+	departures.clear()
+	walking = false
 	units = level.slots.duplicate(true)
 	for slot in units:
 		slot.cooldown = 0.0
@@ -81,6 +102,7 @@ func begin(save_profile, level_number := 1) -> void:
 func cast() -> void:
 	if active and phase == Phase.SWING:
 		phase = Phase.EXTEND
+		cast_started.emit()
 
 func direction() -> Vector2:
 	return Vector2(sin(deg_to_rad(angle)), cos(deg_to_rad(angle)))
@@ -148,7 +170,7 @@ func speed_for(outbound: bool, weight: int) -> float:
 	if outbound:
 		if has_card("S01"): bonus += 0.18
 		if streak > 0 and has_card("S06"): bonus += 0.30
-		return 820.0 * minf(1.6,1.0+bonus)
+		return 820.0 * minf(1.6,1.0+bonus) * (1.5 if bonus_left > 0 else 1.0)
 	if has_card("S02"): bonus += 0.12
 	if weight == 0 and has_card("S03"): bonus += 0.35
 	if weight == 1 and has_card("S05"): bonus += 0.30
@@ -157,7 +179,7 @@ func speed_for(outbound: bool, weight: int) -> float:
 	if weight == 2 and has_card("P03"): bonus += 0.32
 	if weight > 0 and catch_depth >= 350 and has_card("P04"): bonus += 0.22
 	if weight >= 2 and remaining <= 30.0 and has_card("P08"): bonus += 0.35
-	return RETURN_SPEED[weight] * minf(1.6,1.0+bonus)
+	return RETURN_SPEED[weight] * minf(1.6,1.0+bonus) * (1.5 if bonus_left > 0 else 1.0)
 
 func delivery_points(info: Dictionary) -> int:
 	var points: int = info.points
@@ -193,7 +215,7 @@ func _extend(dt: float) -> void:
 	if target >= 0:
 		carried = target
 		reach = nearest
-		latch_time = elapsed
+		latch_time = motion_time
 		catch_depth = origin.y + nearest*ray.y
 		locked_jaw = jaw_at(catch_depth)
 		phase = Phase.RETRACT
@@ -232,7 +254,8 @@ func _retract(dt: float) -> void:
 	serial += 1
 	var xp: int = info.xp
 	if serial % 4 == 0 and has_card("G03"): xp += 1
-	profile.deliver(entry,serial,xp,remaining-dt >= 0.000001)
+	profile.deliver(entry,serial,xp,bonus_left > 0 or remaining-dt >= 0.000001)
+	departures.append({"kind":slot.type,"age":0.0,"origin":origin})
 	flashes.append({"age":0.0,"points":points,"row":serial % 3})
 	if flashes.size() > 3:
 		flashes.pop_front()
@@ -241,15 +264,46 @@ func _retract(dt: float) -> void:
 func _physics_process(delta: float) -> void:
 	if not active:
 		return
-	var dt := minf(delta, remaining)
-	elapsed += dt
-	for i in units.size():
-		var slot: Dictionary = units[i]
-		if slot.cooldown > 0:
-			slot.cooldown = maxf(0.0,slot.cooldown-dt)
-		elif i != carried and slot.type in ["horse","jelly"]:
-			slot.travel += dt * level[slot.type]
-			slot.x = slot.spawn_x + 36.0 - absf(fposmod(slot.travel+36.0,144.0)-72.0)
+	# Split at clock boundaries so a long frame cannot consume bonus and level
+	# time together, shorten a new SP window, or discard a boundary-frame hit.
+	var left := delta
+	while active and left > 0.000001:
+		var bonus := bonus_left > 0.0
+		var dt := minf(left, bonus_left if bonus else remaining)
+		if not bonus and number >= 7 and not sp_rolled and elapsed < 25:
+			dt = minf(dt, 25.0 - elapsed)
+		if sp_left > 0 and carried != sp_index:
+			dt = minf(dt, sp_left)
+		step_game(dt, bonus)
+		left -= dt
+	queue_redraw()
+
+func roll_sp() -> void:
+	sp_rolled = true
+	if event_rng.randf() >= 0.35: return
+	sp_index = units.size()
+	units.append({"id":1000,"type":"sp","x":480.0,"y":310.0,"once":true,
+			"spawn_x":480.0,"travel":0.0,"cooldown":0.0})
+	sp_left = 8.0
+
+func missing_targets() -> Array:
+	return level.required.filter(func(kind): return not collected.has(kind))
+
+func step_game(dt: float, bonus: bool) -> void:
+	motion_time += dt
+	walking = number >= 6 and phase == Phase.SWING and not is_zero_approx(Input.get_axis("move_left","move_right"))
+	if not bonus:
+		elapsed += dt
+		for i in units.size():
+			var slot: Dictionary = units[i]
+			if slot.cooldown > 0:
+				slot.cooldown = maxf(0.0,slot.cooldown-dt)
+			elif i != carried and slot.type in ["horse","jelly"]:
+				slot.travel += dt * level[slot.type]
+				slot.x = slot.spawn_x + 36.0 - absf(fposmod(slot.travel+36.0,144.0)-72.0)
+	for ghost in departures: ghost.age += dt
+	while not departures.is_empty() and departures[0].age >= 0.12:
+		departures.pop_front()
 	for f in flashes:
 		f.age += dt
 	while not flashes.is_empty() and flashes[0].age >= 0.75:
@@ -266,29 +320,55 @@ func _physics_process(delta: float) -> void:
 			_extend(dt)
 		Phase.RETRACT:
 			_retract(dt)
-	remaining = maxf(0.0, remaining - dt)
+	if bonus:
+		bonus_left = maxf(0.0, bonus_left - dt)
+	else:
+		remaining = maxf(0.0, remaining - dt)
+	if sp_left > 0:
+		if carried == sp_index:
+			sp_left = 0.0
+		else:
+			sp_left = maxf(0.0, sp_left - dt)
+			if sp_left < 0.000001:
+				sp_left = 0.0
+				units[sp_index].cooldown = INF
+	if not sp_rolled and number >= 7 and elapsed >= 25.0 - 0.000001:
+		roll_sp()
 	if remaining < 0.000001:
 		remaining = 0.0
 		active = false
-		won = score >= level.goal and (level.required == "" or collected.has(level.required))
+		won = score >= level.goal and missing_targets().is_empty()
 		if not won: profile.save()
 		finished.emit(won)
-	elif not profile.state.pending.is_empty():
-		active = false
-		needs_card.emit()
-	queue_redraw()
+	else:
+		if not bonus_used and number >= 11 and phase == Phase.SWING and score >= ceili(level.goal * 0.7):
+			bonus_used = true
+			bonus_left = 6.0
+			reward_started.emit()
+		if not profile.state.pending.is_empty():
+			active = false
+			needs_card.emit()
 
-func draw_unit(kind: String, center: Vector2, idx: int, held: bool) -> void:
-	var tex: Texture2D = textures["eel_held" if kind=="eel" and held else kind]
-	var h: float = {"fish":33.0,"star":49.0,"octopus":59.0,"jelly":48.0,"horse":47.0,"eel":57.0}[kind]
+func draw_unit(kind: String, center: Vector2, idx: int, held: bool, shrink := 1.0) -> void:
+	var tex: Texture2D = textures["fish" if kind=="sp" else ("eel_held" if kind=="eel" and held else kind)]
+	var h: float = {"fish":33.0,"star":49.0,"octopus":59.0,"jelly":48.0,"horse":47.0,"eel":57.0,"urchin":52.0,"sp":33.0}[kind]
 	var size := Vector2(h * tex.get_width() / tex.get_height(), h)
 	var rotation_angle := 0.0
 	var scale_factor := Vector2.ONE
 	if kind=="eel": center.y += 19.0 if held else -28.5
 	var t := elapsed + idx * 0.22
+	var age := motion_time-latch_time
 	if held:
 		rotation_angle = deg_to_rad(12.0) * signf(angle)
-		scale_factor.y = lerpf(0.92,1.0,minf((elapsed-latch_time)/0.1,1.0))
+		scale_factor.y = lerpf(0.92,1.0,minf(age/0.1,1.0))
+		match kind:
+			"jelly": rotation_angle = deg_to_rad(8.0)*signf(angle)
+			"horse": rotation_angle = deg_to_rad(10.0)*signf(angle)
+			"star": rotation_angle = deg_to_rad(6.0)*sin(motion_time*12)
+			"eel": center.y += 4.0*(1.0-minf(age/0.12,1.0))
+			"urchin":
+				rotation_angle = 0.0
+				if age < 0.12: center.x += 2.0*sin(TAU*2.0*age/0.12)
 	else:
 		match kind:
 			"horse":
@@ -298,23 +378,34 @@ func draw_unit(kind: String, center: Vector2, idx: int, held: bool) -> void:
 				scale_factor.x -= 0.05*(1+sin(t*TAU/0.8))
 				scale_factor.y += 0.04*(1+sin(t*TAU/0.8))
 				center.y -= 2.0*(1+sin(t*TAU/0.8))
-			"eel": rotation_angle = deg_to_rad(3.0)*sin(t*TAU/1.4)
+			"urchin":
+				rotation_angle = deg_to_rad(4.0)*sin(t*TAU/1.8)
+				scale_factor *= 1.0+0.02*sin(t*TAU/1.8)
+			"eel": rotation_angle = deg_to_rad(4.0)*sin(t*TAU/1.4)
 			"fish": center.y -= 1.5 * (1.0 + sin(t * TAU / 0.9))
 			"star": rotation_angle = deg_to_rad(2.5) * sin(t * TAU / 1.6)
 			"octopus": scale_factor.x += 0.04 * sin(t * TAU / 1.3)
-	draw_set_transform(center, rotation_angle, scale_factor)
+	if kind == "sp" and shrink == 1.0:
+		var period := 0.25 if sp_left <= 2.0 else 0.6
+		var glow := Color("#ffd350")
+		glow.a = 0.75 if held else 0.64 + 0.36*cos(TAU*motion_time/period)
+		draw_arc(center, 24, -PI/2, TAU-PI/2, 40, Color("#956215"), 4.0, true)
+		draw_arc(center, 24, -PI/2, TAU*(1.0 if held else sp_left/8.0)-PI/2, 40, glow, 3.0, true)
+	draw_set_transform(center, rotation_angle, scale_factor * shrink)
 	draw_texture_rect(tex, Rect2(-size/2,size),false)
 	draw_set_transform(Vector2.ZERO)
 
 func _draw() -> void:
 	if textures.is_empty() or profile == null:
 		return
-	draw_texture_rect(textures.sea,Rect2(0,0,960,540),false)
+	draw_texture_rect(textures.sea,Rect2(0,0,960,540),false,CHAPTER_TINTS[floori((number-1)/5.0)])
 	draw_texture_rect(textures.platform,Rect2(282,142.5,397,21.5),false)
 	for i in units.size():
 		var s: Dictionary = units[i]
 		if i != carried and s.cooldown <= 0.0:
 			draw_unit(s.type,Vector2(s.x,s.y),i,false)
+	for ghost in departures:
+		draw_unit(ghost.kind,ghost.origin,-1,true,maxf(0.01,1.0-ghost.age/0.12))
 	var ray := direction()
 	var tip := origin + ray * reach
 	if carried >= 0:
@@ -335,7 +426,8 @@ func _draw() -> void:
 			draw_circle(origin+ray*dot,1.8,Color(1.0,0.97,0.75,0.8))
 	var frame := 0
 	if carried >= 0:
-		frame = mini(2, int((elapsed-latch_time)/0.06))
+		frame = mini(2, int((motion_time-latch_time)/0.06))
+	if not departures.is_empty() and carried < 0: frame = 3
 	draw_set_transform(anchor,tilt,Vector2.ONE*pixel_scale)
 	draw_texture_rect_region(textures.claw_4frames,Rect2(-anchor_px,Vector2(256,320)),Rect2(frame*256,0,256,320))
 	draw_set_transform(Vector2.ZERO)
@@ -343,9 +435,9 @@ func _draw() -> void:
 		draw_texture_rect(textures.win,Rect2(origin.x-10,51,85,91),false)
 	else:
 		draw_texture_rect(textures.joint_rest,Rect2(origin.x-2,102,10,39),false)
-		draw_texture_rect(textures.body,Rect2(origin.x-1.5,57,65,88),false)
+		draw_texture_rect(textures.body,Rect2(origin.x-1.5,57+(2.0*sin(motion_time*TAU/0.2) if walking else sin(motion_time*TAU/1.8)),65,88),false)
 	for f in flashes:
-		var pos := origin + Vector2(34+f.row*14,-12-20*minf(f.age/0.55,1.0))
+		var pos := origin + Vector2(34+f.row*14,-12-20*clampf((f.age-0.10)/0.45,0.0,1.0))
 		var tint := Color("#fff2ae")
 		tint.a = minf(1.0,(0.75-f.age)/0.2)
 		var label := "+%d" % int(f.points)

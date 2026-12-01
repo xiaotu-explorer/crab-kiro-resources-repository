@@ -3,6 +3,7 @@ extends SceneTree
 const Main = preload("res://scripts/main.gd")
 const Profile = preload("res://scripts/profile.gd")
 var game
+var use_mouse := "--mouse" in OS.get_cmdline_user_args()
 var errors := 0
 var checks := 0
 var path := OS.get_temp_dir().path_join("kiro-regression-%s.cfg" % OS.get_process_id())
@@ -23,6 +24,14 @@ func key(code: Key, down: bool) -> void:
 	game._input(event)
 
 func press(code: Key) -> void:
+	if use_mouse and code == KEY_SPACE:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.position = Vector2(480,280)
+		for down in [true,false]:
+			click.pressed = down
+			root.push_input(click,true)
+		return
 	key(code,true)
 	key(code,false)
 
