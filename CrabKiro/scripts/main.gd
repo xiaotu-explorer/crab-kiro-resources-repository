@@ -16,6 +16,15 @@ var cards: Dictionary = Catalog.read_json("cards")
 var story: Array = Catalog.read_json("prologue")
 var guide: Array = Catalog.read_json("tutorial")
 var screen := ""
+const CHAPTERS := ["第一章　全员下班","第二章　寻找证人","第三章　追踪海胆","第四章　合同真相","第五章　集体下班"]
+const PROLOGUE := "全员下班"
+var scenes: Dictionary = Catalog.read_json("stories")
+var story_title := PROLOGUE
+var story_offset := 0
+var story_partner := "walrus"
+var choice_busy := false
+var choice_buttons: Array[TextureButton] = []
+var reward_notice: Label
 var chapter := 1
 var selected := 1
 var requirement: Label
@@ -69,6 +78,8 @@ func _ready() -> void:
 	arena.needs_card.connect(func():
 		play_sound("005",cue)
 		show_cards("play"))
+	arena.cast_started.connect(func(): play_sound("001",cue))
+	arena.reward_started.connect(func(): play_sound("005",cue))
 	arena.finished.connect(finish_round)
 	home()
 
@@ -192,7 +203,10 @@ func new_game() -> void:
 	levels()
 
 func continue_game() -> void:
-	chapter = 2 if profile.state.destination >= 6 else 1
+	chapter = floori((profile.state.destination-1)/5.0)+1
+	if not profile.state.story_queue.is_empty():
+		start_story(profile.state.story_queue.front())
+		return
 	if not profile.state.pending.is_empty(): show_cards("levels")
 	else: levels()
 
@@ -264,11 +278,11 @@ func back_from_confirm() -> void:
 
 func levels(message := "", failure := false) -> void:
 	reset_view("levels")
-	picture("sea")
+	picture("sea").modulate = Arena.CHAPTER_TINTS[chapter-1]
 	image_button("back",home)
-	sea_words("第一章" if chapter==1 else "第二章",Rect2(315,104,330,60),36)
-	image_button("prev_chapter",switch_chapter.bind(1),Rect2(135,225,22,45),chapter==1)
-	image_button("next_chapter",switch_chapter.bind(2),Rect2(807,225,22,45),chapter==2)
+	sea_words(CHAPTERS[chapter-1],Rect2(200,104,560,60),32)
+	image_button("prev_chapter",switch_chapter.bind(chapter-1),Rect2(135,225,22,45),chapter==1)
+	image_button("next_chapter",switch_chapter.bind(chapter+1),Rect2(807,225,22,45),chapter==5)
 	level_marker = null
 	for i in range(1,6):
 		var number := (chapter-1)*5+i
@@ -279,30 +293,30 @@ func levels(message := "", failure := false) -> void:
 		if failure and selected == number:
 			level_marker = sea_words("▼",Rect2(rect.position+Vector2(0,-39),Vector2(rect.size.x,35)),22)
 		sea_words(level_name,Rect2(rect.position+Vector2(-22,72),Vector2(108,32)),15)
+	if message == "" and profile.state.cleared and chapter == 5: message = "全五章已通关，可选择任意关卡重玩。"
 	level_notice = sea_words(message,Rect2(115,370,730,68),19)
 	failure_time = 4.0 if message != "" else 0.0
 
 func switch_chapter(value: int) -> void:
-	chapter = value
+	chapter = clampi(value,1,5)
 	levels()
 
 func select_stage(number: int) -> void:
-	if number > arena.levels.size(): levels("本次试玩开放至 2-1「侧门通道」。")
+	if number < 1 or number > arena.levels.size(): return
 	elif number > profile.state.unlocked: levels("请先完成前一关。")
 	else: enter_level(number)
 
 func enter_level(number := 1) -> void:
 	if number < 1 or number > mini(profile.state.unlocked,arena.levels.size()): return
 	selected = number
-	chapter = 2 if number >= 6 else 1
+	chapter = floori((number-1)/5.0)+1
 	if not profile.state.pending.is_empty():
 		show_cards("enter")
 		return
 	arena.begin(profile,number)
 	page = 0
 	if number==1 and not profile.state.story:
-		skip_hold = 0
-		story_page()
+		start_story(PROLOGUE)
 	elif number==6 and not profile.state.movement_tip:
 		hud("movement")
 		window("平台横移")
@@ -311,29 +325,60 @@ func enter_level(number := 1) -> void:
 	elif number==1: begin_guide()
 	else: hud()
 
+func start_story(title: String) -> void:
+	story_title = title
+	story_partner = "urchin" if title == "撕开真相" else "walrus"
+	story = Catalog.read_json("prologue") if title == PROLOGUE else scenes[title]
+	page = 0
+	story_offset = 0
+	skip_hold = 0.0
+	story_page()
+
 func story_page() -> void:
 	reset_view("story")
 	picture("story_bg")
 	var who: String = story[page][0]
-	var right := {"海象社长":"walrus","斑点花园鳗":"eel","公子小丑鱼":"fish"}.get(who,"walrus") as String
+	var portraits := {"海象社长":"walrus","斑点花园鳗":"eel","公子小丑鱼":"fish","刺头海胆":"urchin","椰子章鱼":"octopus","全体员工":"star"}
+	if portraits.has(who): story_partner = portraits[who]
 	var kiro := picture("kiro",Rect2(176,117,245,263))
-	var partner := picture(right,Rect2(538,86,238,290))
+	var partner := picture(story_partner,Rect2(538,86,238,290))
 	partner.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	if who != "蟹kiro": kiro.modulate = Color("#c2cdce")
 	else: partner.modulate = Color("#c2cdce")
 	picture("dialogue",Rect2(84,304,792,185))
-	words("序章　全员下班",Rect2(42,22,260,40),22,INK,HORIZONTAL_ALIGNMENT_LEFT)
+	partner.pivot_offset = partner.size/2
+	if who == "海象社长":
+		partner.scale = Vector2.ONE * 1.03
+	if page == 0 and story_offset == 0:
+		partner.modulate.a = 0
+		partner.create_tween().tween_property(partner,"modulate:a",1.0,0.18)
+	words(("序章　" if story_title == PROLOGUE else "") + story_title,Rect2(42,22,260,40),22,INK,HORIZONTAL_ALIGNMENT_LEFT)
 	words("按住 Ctrl 跳过",Rect2(736,26,181,35),15)
 	words(who if not who.begins_with("旁白") else "",Rect2(141,322,675,30),18,INK,HORIZONTAL_ALIGNMENT_LEFT)
-	story_text = words(story[page][1],Rect2(141,357,672,83),17,INK,HORIZONTAL_ALIGNMENT_LEFT)
+	story_text = words(story[page][1],Rect2(141,353,672,92),17,INK,HORIZONTAL_ALIGNMENT_LEFT)
+	var full: String = story[page][1].substr(story_offset)
+	story_text.text = full
+	while story_text.get_line_count() > 3:
+		# Keep the exact unshown suffix for the next click, including punctuation.
+		story_text.text = story_text.text.left(story_text.text.length()-1)
 	story_text.visible_characters = 0
 	story_chars = 0
 	words("空格 / 点击继续　›",Rect2(617,446,180,25),13)
 
 func end_story() -> void:
-	profile.state.story = true
-	profile.save()
-	begin_guide()
+	if story_title == PROLOGUE:
+		profile.state.story = true
+		profile.save()
+		begin_guide()
+		return
+	profile.read_scene(story_title)
+	if not profile.state.story_queue.is_empty():
+		start_story(profile.state.story_queue.front())
+	elif profile.state.cleared and profile.state.destination == 25 and story_title == "真正的下班":
+		chapter = 5
+		levels()
+	else:
+		enter_level(profile.state.destination)
 
 func begin_guide() -> void:
 	page = 0
@@ -360,8 +405,9 @@ func hud(mode := "play") -> void:
 	image_button("buffs",show_buffs)
 	sea_words(arena.level.id+"　"+arena.level.name,Rect2(22,4,204,24),15)
 	requirement = null
-	if arena.level.required != "":
-		requirement = sea_words("",Rect2(26,171,200,37),16)
+	if not arena.level.required.is_empty():
+		requirement = sea_words("",Rect2(10,168,230,76),15)
+	reward_notice = sea_words("",Rect2(308,40,344,46),23)
 	refresh_numbers()
 
 func refresh_xp() -> void:
@@ -380,8 +426,12 @@ func refresh_numbers() -> void:
 	time_text.text = "%d s" % ceili(arena.remaining)
 	score_text.text = str(arena.score)
 	if is_instance_valid(requirement):
-		var caught: bool = arena.collected.has(arena.level.required)
-		requirement.text = ("已带回　" if caught else "需带回　")+arena.species[arena.level.required].name
+		var items := PackedStringArray()
+		for kind in arena.level.required:
+			items.append(("✓ " if arena.collected.has(kind) else "· ")+arena.species[kind].name)
+		requirement.text = "\n".join(items)
+	reward_notice.text = "奖励时间　%.1f s" % arena.bonus_left if arena.bonus_left > 0 else ""
+	reward_notice.visible = arena.bonus_left > 0
 
 func pause_menu() -> void:
 	hud("paused")
@@ -422,6 +472,8 @@ func show_buffs() -> void:
 	close_button(func(): hud(),Rect2(729,72,28,28))
 
 func show_cards(destination: String) -> void:
+	choice_buttons.clear()
+	choice_busy = false
 	return_after_cards = destination
 	if destination == "play":
 		hud("cards")
@@ -439,19 +491,36 @@ func show_cards(destination: String) -> void:
 	for i in count:
 		var id: String = profile.state.pending[i]
 		var card: Dictionary = cards[id]
-		var x := 480.0+(i-(count-1)/2.0)*236.0-96
-		picture("card",Rect2(x,153,192,238))
-		picture("card_title",Rect2(x+45,122,102,54))
-		if card.type == "general": words("通用",Rect2(x+47,184,98,48),24,GOLD)
-		else: picture(card.type,Rect2(x+72,184,48,48))
-		words(card.title,Rect2(x+6,238,180,34),21)
-		words(card.effect,Rect2(x+16,277,160,50),16)
-		image_button("choose",func(): pick_card(i),Rect2(x+56,340,80,34))
-		sea_words("按 %d" % (i+1),Rect2(x,398,192,29),15)
+		var center_x := 480.0 + (i - (count - 1) / 2.0) * 260.0
+		picture("card", Rect2(center_x - 118, 140, 236, 286))
+		picture("card_title", Rect2(center_x - 51, 108, 102, 54))
+		if card.type == "general": words("通用", Rect2(center_x - 49, 167, 98, 48), 24, GOLD)
+		else: picture(card.type, Rect2(center_x - 24, 167, 48, 48))
+		words(card.title, Rect2(center_x - 104, 219, 208, 38), 21)
+		var effect := words(card.effect, Rect2(center_x - 102, 260, 204, 104), 16)
+		effect.clip_text = false
+		var choose := image_button("choose", animate_choice.bind(i), Rect2(center_x - 40, 372, 80, 34))
+		choose.pivot_offset = choose.size / 2
+		choice_buttons.append(choose)
+		sea_words("按 %d" % (i + 1), Rect2(center_x - 118, 433, 236, 30), 15)
+
+func animate_choice(i: int) -> void:
+	if choice_busy or i < 0 or i >= choice_buttons.size(): return
+	choice_busy = true
+	profile.choose(profile.state.pending[i])
+	for item in choice_buttons: item.disabled = true
+	var chosen := choice_buttons[i]
+	var tween := chosen.create_tween()
+	tween.tween_property(chosen,"scale",Vector2.ONE*0.92,0.08)
+	tween.tween_property(chosen,"modulate:a",0.0,0.12)
+	tween.tween_callback(continue_after_choice)
 
 func pick_card(i: int) -> void:
 	if i < 0 or i >= profile.state.pending.size(): return
 	profile.choose(profile.state.pending[i])
+	continue_after_choice()
+
+func continue_after_choice() -> void:
 	if not profile.state.pending.is_empty():
 		show_cards(return_after_cards)
 		return
@@ -466,16 +535,22 @@ func finish_round(success: bool) -> void:
 		profile.complete(selected)
 		hud("victory")
 		victory_age = 0
+		var overlay_start := stage.get_child_count()
 		window(arena.level.name+"　通关！")
 		words("%d 分" % arena.score,Rect2(310,216,340,70),34)
-		var next_label: String = "进入 "+arena.levels[selected].id+" "+arena.levels[selected].name if selected < arena.levels.size() else "本次试玩已完成，返回选关"
+		var next_label: String = "进入 "+arena.levels[selected].id+" "+arena.levels[selected].name if selected < arena.levels.size() else "返回第五章选关"
+		if not profile.state.story_queue.is_empty(): next_label = "继续剧情 · "+profile.state.story_queue.front()
 		words(next_label+"\n空格或点击继续",Rect2(303,296,354,77),18)
+		for i in range(overlay_start,stage.get_child_count()):
+			var layer: Control = stage.get_child(i)
+			layer.modulate.a = 0
+			layer.create_tween().tween_property(layer,"modulate:a",1.0,0.18)
 		play_sound("006")
 	else:
 		var missing := PackedStringArray()
 		if arena.score < arena.level.goal: missing.append("还差 %d 分" % (arena.level.goal-arena.score))
-		if arena.level.required != "" and not arena.collected.has(arena.level.required):
-			missing.append("还需带回"+arena.species[arena.level.required].name)
+		for kind in arena.missing_targets():
+			missing.append("还需带回"+arena.species[kind].name)
 		levels("本关未完成，"+"，".join(missing)+"。点击高亮关卡重玩。",true)
 		play_sound("007")
 
@@ -485,7 +560,11 @@ func advance() -> void:
 			if story_text.visible_characters < story_text.text.length():
 				story_chars = story_text.text.length()
 				story_text.visible_characters = int(story_chars)
+			elif story_offset + story_text.text.length() < story[page][1].length():
+				story_offset += story_text.text.length()
+				story_page()
 			elif page+1 < story.size():
+				story_offset = 0
 				page += 1
 				story_page()
 			else: end_story()
@@ -503,7 +582,8 @@ func advance() -> void:
 			hud()
 		"victory":
 			if victory_age < 0.18: return
-			if selected < arena.levels.size(): enter_level(selected+1)
+			if not profile.state.story_queue.is_empty(): start_story(profile.state.story_queue.front())
+			elif selected < arena.levels.size(): enter_level(selected+1)
 			else: levels()
 
 func _input(event: InputEvent) -> void:
@@ -523,7 +603,7 @@ func _input(event: InputEvent) -> void:
 		pressed_guard = true
 		advance()
 	elif key != null and screen=="cards" and key.keycode in [KEY_1,KEY_2,KEY_3]:
-		pick_card(key.keycode-KEY_1)
+		animate_choice(key.keycode-KEY_1)
 	elif key != null and key.keycode==KEY_ESCAPE:
 		match screen:
 			"play": pause_menu()

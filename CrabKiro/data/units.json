@@ -40,5 +40,19 @@
     "weight": 3,
     "xp": 2,
     "radius": 29
+  },
+  "urchin": {
+    "name": "刺头海胆",
+    "points": 110,
+    "weight": 3,
+    "xp": 3,
+    "radius": 24
+  },
+  "sp": {
+    "name": "SP 加急同事",
+    "points": 90,
+    "weight": 1,
+    "xp": 4,
+    "radius": 19
   }
 }

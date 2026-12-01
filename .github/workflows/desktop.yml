@@ -1,0 +1,71 @@
+name: Desktop acceptance
+on:
+  pull_request:
+    paths:
+      - 'CrabKiro/**'
+      - '.github/scripts/test_desktop.py'
+      - '.github/workflows/desktop.yml'
+  push:
+    tags: ['v0.4.0']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python .github/scripts/test_desktop.py
+        env:
+          PYTHONUTF8: '1'
+          PYTHONIOENCODING: utf-8
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.os }}
+          path: dist/*.zip
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/tags/v0.4.0'
+    needs: native
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          merge-multiple: true
+          path: dist
+      - name: Publish tested archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v0.4.0 --verify-tag --draft --title '敢蟹有你 v0.4.0 · 五章比赛候选版' --notes-file CrabKiro/RELEASE.md || gh release view v0.4.0 --json isDraft --jq '.isDraft' | grep -qx true
+          gh release upload v0.4.0 dist/*.zip --clobber
+          python - <<'PY'
+          from pathlib import Path
+          import hashlib, json, subprocess
+          paths = sorted(Path("dist").glob("*.zip"))
+          assert {p.name for p in paths} == {"CrabKiro-0.4.0-macOS.zip","CrabKiro-0.4.0-Windows-x64.zip"}
+          release = json.loads(subprocess.check_output(["gh","release","view","v0.4.0","--json","assets,isDraft"]))
+          assert release["isDraft"]
+          assets = {a["name"]:a for a in release["assets"]}
+          assert set(assets) == {p.name for p in paths}
+          for p in paths:
+              a = assets[p.name]
+              with p.open("rb") as f:
+                  assert a["size"] == p.stat().st_size and a["digest"] == "sha256:"+hashlib.file_digest(f,"sha256").hexdigest()
+          PY
+          gh release edit v0.4.0 --draft=false --latest

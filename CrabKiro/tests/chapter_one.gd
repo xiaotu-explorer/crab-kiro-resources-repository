@@ -27,6 +27,13 @@ func advance_key() -> void:
 	key.pressed = false
 	game._input(key)
 
+func mouse_cast() -> void:
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = Vector2(480,280)
+	click.pressed = true
+	game._unhandled_input(click)
+
 func load_game() -> void:
 	game = Main.new()
 	game.profile = Profile.new(temp+".cfg")
@@ -52,16 +59,28 @@ func nearest_kind() -> String:
 			kind = slot.type
 	return kind
 
-# Play all six maps with only the actual swinging angle, normal cast input, and
+func read_story() -> void:
+	var text_by_page := {}
+	var title: String = game.story_title
+	var script: Array = game.story
+	while game.screen == "story" and game.story_title == title:
+		advance_key()
+		var label: Label = game.story_text
+		text_by_page[game.page] = text_by_page.get(game.page,"") + label.text
+		check(label.get_line_count() <= 3 and label.visible_characters == label.text.length(),"readable page "+title)
+		advance_key()
+	for i in script.size(): check(text_by_page.get(i,"")==script[i][1],"full text "+title)
+
+# Play all 25 maps with only the actual swinging angle, normal cast input, and
 # choices. No writes to the timer, score, targets, claw angle, or progress.
 func campaign() -> void:
 	game.new_game()
 	game.select_stage(2)
 	check(game.screen=="levels" and not a.active,"locked stage")
 	game.select_stage(1)
-	game.end_story()
+	read_story()
 	for i in 3: advance_key()
-	for number in range(1,7):
+	for number in range(1,26):
 		if number == 6:
 			check(game.screen=="movement" and a.remaining==60,"first cross-chapter guide")
 			advance_key()
@@ -69,31 +88,44 @@ func campaign() -> void:
 			check(false,"entry %d"%number)
 			return
 		var prior: Array = p.state.cards.duplicate()
-		for frame in 3750:
+		var last_delivery_frame := 0
+		for frame in 6400:
 			if game.screen=="cards":
 				game.pick_card(0)
 			if game.screen!="play": break
-			if a.phase==a.Phase.SWING and (a.score < a.level.goal or (number==5 and not a.collected.has("octopus"))):
+			if a.phase==a.Phase.SWING:
+				var missing: Array = a.missing_targets()
 				var kind := nearest_kind()
-				if kind!="" and (number!=5 or a.collected.has("octopus") or kind=="octopus"):
-					advance_key()
+				if kind != "" and ((not missing.is_empty() and kind in missing) or (missing.is_empty() and a.score < a.level.goal)):
+					if number % 2 == 1: advance_key()
+					else: mouse_cast()
+					last_delivery_frame = frame
+				elif number >= 6 and not missing.is_empty() and frame-last_delivery_frame > 110:
+					Input.action_press("move_right" if frame%190 < 95 else "move_left")
 			a._physics_process(DT)
+			Input.action_release("move_left")
+			Input.action_release("move_right")
 		check(game.screen=="victory" and a.remaining==0,"normal win %d"%number)
 		if game.screen!="victory": return
-		check(a.score>=a.level.goal and p.state.unlocked==number+1,"score and unlock %d"%number)
+		check(a.score>=a.level.goal and p.state.unlocked==mini(number+1,25),"score and unlock %d"%number)
 		for id in prior: check(p.state.cards.has(id),"carry "+id)
 		if number==5:
 			check(a.collected.has("octopus") and is_inf(a.units[4].cooldown),"designated octopus delivered once")
 		print("PASS ",a.level.id," score=",a.score," / ",a.level.goal," deliveries=",a.serial)
 		game._process(0.2)
 		advance_key()
-	check(game.screen=="levels" and game.chapter==2,"M2 endpoint")
+		if number in [10,20,25]:
+			var expected: Array = Profile.STORY_AFTER[number]
+			for title in expected:
+				check(game.screen == "story" and game.story_title == title,"chapter story "+title)
+				if game.screen == "story": read_story()
+	check(game.screen=="levels" and game.chapter==5 and p.state.cleared,"campaign completed")
 	var saved_cards: Array = p.state.cards.duplicate()
 	var saved_xp: int = p.state.xp
 	close_game()
 	load_game()
 	game.continue_game()
-	check(game.chapter==2 and p.state.cards==saved_cards and p.state.xp==saved_xp and p.state.movement_tip,"cold restart preserves chapter, cards, XP and guide")
+	check(game.chapter==5 and p.state.cards==saved_cards and p.state.xp==saved_xp and p.state.movement_tip,"cold restart preserves chapter, cards, XP and guide")
 	game.select_stage(6)
 	check(game.screen=="play" and a.score==0 and a.remaining==60,"replay starts fresh")
 
@@ -219,6 +251,127 @@ func card_rules() -> void:
 	game.show_buffs()
 	check(game.screen=="buffs" and not a.active,"buff list pauses arena")
 
+func card_description_layout() -> void:
+	var ids: Array = game.cards.keys()
+	for start in range(0, ids.size(), 3):
+		var offer := ids.slice(start, start + 3)
+		p.state.pending = offer
+		game.show_cards("levels")
+		await process_frame
+		var labels := {}
+		var buttons := []
+		for child in game.stage.get_children():
+			if child is Label: labels[child.text] = child
+			if child is TextureButton: buttons.append(child)
+		for i in offer.size():
+			var card: Dictionary = game.cards[offer[i]]
+			var effect: Label = labels.get(card.effect)
+			var fits := false
+			if effect != null and i < buttons.size():
+				var height := (effect.get_line_count() - 1) * effect.get_theme_constant("line_spacing")
+				for line in effect.get_line_count():
+					height += effect.get_line_height(line)
+				fits = height <= effect.size.y and effect.get_rect().end.y <= buttons[i].position.y
+			check(fits, "complete description above choice button: " + card.title)
+	p.state.pending = []
+
+func boundary_events() -> void:
+	p.restart()
+	p.state.unlocked = 25
+	p.state.level = Profile.MAX_LEVEL
+	p.state.cards = p.pool.keys()
+	game.enter_level(7)
+	a.event_rng.seed = 412
+	a.elapsed = 24.99
+	a._physics_process(0.02)
+	var appeared: bool = a.sp_index >= 0
+	check(a.sp_rolled,"one SP roll at 25 s")
+	game.enter_level(7)
+	a.event_rng.seed = 412
+	a.elapsed = 24.99
+	a._physics_process(0.02)
+	check((a.sp_index >= 0) == appeared,"entry seed repeats roll")
+	# Exercise an actual successful seeded roll without relying on a platform RNG constant.
+	for seed_value in 100:
+		game.enter_level(7)
+		a.event_rng.seed = seed_value
+		a.elapsed = 24.99
+		a._physics_process(0.01)
+		if a.sp_index >= 0: break
+	check(a.sp_index >= 0 and is_equal_approx(a.sp_left,8.0),"SP appears at specified origin for eight seconds")
+	for i in a.sp_index: a.units[i].cooldown = INF
+	a.angle = 0
+	a.phase = a.Phase.EXTEND
+	a.reach = 135
+	a.sp_left = DT
+	a._physics_process(DT)
+	check(a.carried == a.sp_index and a.sp_left == 0,"SP hit at expiration takes priority")
+	for i in 120: a._physics_process(DT)
+	check(a.collected.has("sp") and a.serial==1 and is_inf(a.units[a.sp_index].cooldown),"SP delivered exactly once")
+	game.enter_level(11)
+	a.score = 207
+	a._physics_process(DT)
+	check(a.bonus_left == 6 and a.bonus_used,"3-1 threshold 207")
+	var seconds: float = a.remaining
+	var x: float = a.units[0].x
+	check(is_equal_approx(a.speed_for(false,3),720.0),"reward speed after normal cap")
+	game.pause_menu()
+	a._physics_process(1)
+	check(a.remaining==seconds and a.bonus_left==6,"menu freezes both clocks")
+	game.hud()
+	game.show_cards("play")
+	a._physics_process(1)
+	check(a.bonus_left==6,"choice freezes reward")
+	game.hud()
+	for frame in 360: a._physics_process(DT)
+	check(is_equal_approx(a.remaining,seconds) and is_zero_approx(a.bonus_left) and a.units[0].x==x,"six independent seconds with fixed units")
+	a._physics_process(DT)
+	check(a.remaining<seconds and is_zero_approx(a.bonus_left),"reward never retriggers")
+	game.enter_level(10)
+	p.state.cards = []
+	a.angle = 0
+	for slot in a.units: slot.cooldown = INF
+	var ordinary: Dictionary
+	for slot in a.units:
+		if slot.type=="eel" and not slot.once: ordinary=slot
+	ordinary.cooldown = 0
+	a.angle = rad_to_deg(atan2(ordinary.x-a.origin.x,a.hit_center(ordinary).y-a.origin.y))
+	a.cast()
+	for frame in 20: a._physics_process(0.10)
+	check(a.collected.has("eel") and a.missing_targets().is_empty(),"10 FPS sweep, ordinary eel counts")
+	p.restart()
+	p.state.unlocked = 25
+	for order in [["fish","jelly","star"],["star","fish","jelly"]]:
+		game.enter_level(25)
+		for kind in order:
+			check(kind in a.missing_targets(),"final required "+kind)
+			a.collected[kind] = true
+		check(a.missing_targets().is_empty(),"all final targets in either order")
+
+func story_recovery() -> void:
+	for milestone in [10,20,25]:
+		p.restart()
+		p.state.unlocked = milestone
+		p.state.pending = ["P01"]
+		p.state.level = 2
+		p.complete(milestone)
+		close_game()
+		load_game()
+		game.continue_game()
+		for title in Profile.STORY_AFTER[milestone]:
+			check(game.screen == "story" and game.story_title == title,"cold pending "+title)
+			game.end_story()
+		check(game.screen == ("levels" if milestone==25 else "cards") and p.state.pending==["P01"],"story before saved offer")
+		p.complete(milestone)
+		check(p.state.story_queue.is_empty(),"replayed chapter has no movie")
+	var old_file := temp+"-legacy.cfg"
+	var cfg := ConfigFile.new()
+	cfg.set_value("progress","state",{"version":0,"unlocked":8,"cards":["P01","retired","P01"]})
+	cfg.save(old_file)
+	var legacy = Profile.new(old_file)
+	check(legacy.state.unlocked==10 and legacy.state.level==2 and legacy.state.cards==["P01"],"four-slot migration")
+	DirAccess.remove_absolute(old_file)
+
 func old_save_and_settings() -> void:
 	var prior := ConfigFile.new()
 	prior.set_value("progress","state",{"version":1,"story":true,"tutorial":true,"unlocked":2,"cards":["P01"],"level":3,"xp":2,"pending":["S01","R01"],"entry":11,"last_delivery":3})
@@ -227,7 +380,7 @@ func old_save_and_settings() -> void:
 	check(old.state.destination==2 and old.state.cards==["P01"] and old.state.pending==["S01","R01"],"M1 migration preserves pending choices")
 	old.choose("S01")
 	old=Profile.new(temp+"-old.cfg")
-	check(old.state.version==2 and old.state.cards==["P01","S01"] and old.state.xp==2,"M1 migration persisted")
+	check(old.state.version==3 and old.state.cards==["P01","S01"] and old.state.xp==2,"M1 migration persisted")
 	game.show_settings()
 	game.set_audio("音乐",false)
 	game.set_audio("音效",true)
@@ -243,11 +396,14 @@ func run() -> void:
 	campaign()
 	movement_and_goals()
 	card_rules()
+	await card_description_layout()
+	boundary_events()
+	story_recovery()
 	old_save_and_settings()
 	close_game()
 	await process_frame
 	await process_frame
 	await create_timer(0.4).timeout
 	for suffix in [".cfg","-settings.cfg"]: DirAccess.remove_absolute(temp+suffix)
-	print("M2: %d checks, %d failures" % [checks,errors])
+	print("Campaign: %d checks, %d failures" % [checks,errors])
 	quit(1 if errors else 0)
