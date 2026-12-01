@@ -6,7 +6,7 @@ on:
       - '.github/scripts/test_desktop.py'
       - '.github/workflows/desktop.yml'
   push:
-    tags: ['v0.4.0']
+    tags: ['v0.4.1']
   workflow_dispatch:
 
 permissions:
@@ -36,7 +36,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: github.event_name == 'push' && github.ref == 'refs/tags/v0.4.0'
+    if: github.event_name == 'push' && github.ref == 'refs/tags/v0.4.1'
     needs: native
     runs-on: ubuntu-latest
     permissions:
@@ -52,14 +52,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v0.4.0 --verify-tag --draft --title '敢蟹有你 v0.4.0 · 五章比赛候选版' --notes-file CrabKiro/RELEASE.md || gh release view v0.4.0 --json isDraft --jq '.isDraft' | grep -qx true
-          gh release upload v0.4.0 dist/*.zip --clobber
+          gh release create v0.4.1 --verify-tag --draft --title '敢蟹有你 v0.4.1 · BUFF 生效修复' --notes-file CrabKiro/RELEASE.md || gh release view v0.4.1 --json isDraft --jq '.isDraft' | grep -qx true
+          gh release upload v0.4.1 dist/*.zip --clobber
           python - <<'PY'
           from pathlib import Path
           import hashlib, json, subprocess
           paths = sorted(Path("dist").glob("*.zip"))
-          assert {p.name for p in paths} == {"CrabKiro-0.4.0-macOS.zip","CrabKiro-0.4.0-Windows-x64.zip"}
-          release = json.loads(subprocess.check_output(["gh","release","view","v0.4.0","--json","assets,isDraft"]))
+          assert {p.name for p in paths} == {"CrabKiro-0.4.1-macOS.zip","CrabKiro-0.4.1-Windows-x64.zip"}
+          release = json.loads(subprocess.check_output(["gh","release","view","v0.4.1","--json","assets,isDraft"]))
           assert release["isDraft"]
           assets = {a["name"]:a for a in release["assets"]}
           assert set(assets) == {p.name for p in paths}
@@ -68,4 +68,4 @@ jobs:
               with p.open("rb") as f:
                   assert a["size"] == p.stat().st_size and a["digest"] == "sha256:"+hashlib.file_digest(f,"sha256").hexdigest()
           PY
-          gh release edit v0.4.0 --draft=false --latest
+          gh release edit v0.4.1 --draft=false --latest

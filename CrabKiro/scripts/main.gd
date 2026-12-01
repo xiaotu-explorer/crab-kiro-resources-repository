@@ -444,10 +444,11 @@ func pause_menu() -> void:
 func show_buffs() -> void:
 	hud("buffs")
 	window("已获得加成　%d / 30" % profile.state.cards.size(),Rect2(190,60,580,428))
-	var summary := "当前出钳 %d　·　轻 / 中 / 重回收 %d / %d / %d px/s　·　钳口 %.1f px" % [
-		roundi(arena.speed_for(true,0)),roundi(arena.speed_for(false,1)),roundi(arena.speed_for(false,2)),
-		roundi(arena.speed_for(false,3)),12.0*arena.jaw_scale()]
-	words(summary,Rect2(208,116,542,34),13)
+	var summary := "出钳 %d　空回 %d　轻 / 中 / 重回收 %d / %d / %d px/s" % [
+		roundi(arena.speed_for(true,0)),roundi(arena.speed_for(false,0)),roundi(arena.speed_for(false,1)),
+		roundi(arena.speed_for(false,2)),roundi(arena.speed_for(false,3))]
+	summary += "\n钳口半径 %.1f px　·　常规钳速与钳口加成上限 +60%%" % (12.0*arena.jaw_scale())
+	words(summary,Rect2(208,114,542,42),14)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	place(scroll,Rect2(222,157,517,250))
@@ -465,6 +466,8 @@ func show_buffs() -> void:
 		var row := Label.new()
 		row.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		row.text = "【%s】%s　·　%s\n%s" % [TYPE_NAMES[card.type],card.title,card.condition,card.effect]
+		if id == "G03" and profile.state.level < Profile.MAX_LEVEL:
+			row.text += "（已交付 %d / 4）" % profile.state.internship_deliveries
 		row.add_theme_font_size_override("font_size",16)
 		row.add_theme_color_override("font_color",INK)
 		list.add_child(row)
