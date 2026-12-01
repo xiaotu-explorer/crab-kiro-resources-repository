@@ -12,7 +12,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parents[2]
 PROJECT = ROOT / "CrabKiro"
-VERSION = "0.4.0"
+VERSION = "0.4.1"
 ENGINE = "4.5.1-stable"
 MAC = sys.platform == "darwin"
 FILES = {
@@ -91,7 +91,7 @@ def check_build(work):
         binary = extracted / exe.name
     print(f"Native cold start: {platform.platform()} {platform.machine()}", flush=True)
     run(binary, "--headless", "--quit-after", "4", cwd=extracted, expect="Godot Engine")
-    for suite, extra in [("first_shift", []), ("first_shift", ["--", "--mouse"]), ("chapter_one", [])]:
+    for suite, extra in [("first_shift", []), ("first_shift", ["--", "--mouse"]), ("chapter_one", []), ("buffs", [])]:
         script = work / f"{suite}.gd"
         shutil.copyfile(PROJECT / "tests" / script.name, script)
         run(binary, "--headless", "--script", script, *extra, cwd=extracted, expect="checks, 0 failures")

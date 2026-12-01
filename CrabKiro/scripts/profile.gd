@@ -41,7 +41,7 @@ func _init(save_path := "user://progress.cfg") -> void:
 func defaults() -> Dictionary:
 	return {"version":3,"cleared":false,"read_stories":[],"story_queue":[],"story":false,"tutorial":false,"movement_tip":false,"unlocked":1,
 		"destination":1,"level":1,"xp":0,"cards":[],"pending":[],"entry":0,"last_delivery":0,
-		"entry_seed":0}
+		"entry_seed":0,"internship_deliveries":0}
 
 func restart() -> void:
 	state = defaults()
@@ -123,7 +123,11 @@ func update_offer() -> void:
 func deliver(entry: int, serial: int, amount: int, commit_now := true) -> void:
 	if state.entry != entry or serial <= state.last_delivery: return
 	state.last_delivery = serial
-	if state.level < MAX_LEVEL: state.xp += amount
+	if state.level < MAX_LEVEL:
+		if state.cards.has("G03"):
+			state.internship_deliveries = (int(state.internship_deliveries) + 1) % 4
+			if state.internship_deliveries == 0: amount += 1
+		state.xp += amount
 	update_offer()
 	if commit_now: save()
 

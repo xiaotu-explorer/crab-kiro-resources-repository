@@ -68,6 +68,7 @@ func begin(save_profile, level_number := 1) -> void:
 	previous_kind = ""
 	missed = false
 	locked_jaw = 1.0
+	catch_depth = 0.0
 	profile = save_profile
 	profile.start_entry(number)
 	entry = profile.state.entry
@@ -143,7 +144,7 @@ func contact_distance(slot: Dictionary, ray: Vector2, limit: float) -> float:
 	var start := reach
 	for depth in [350.0,425.0]:
 		var boundary: float = (depth-origin.y)/ray.y
-		if boundary > start and boundary < limit:
+		if boundary > start and boundary <= limit:
 			var d := segment_contact(slot,ray,start,boundary)
 			if d != INF: return d
 			start = boundary
@@ -181,7 +182,8 @@ func speed_for(outbound: bool, weight: int) -> float:
 	if weight >= 2 and remaining <= 30.0 and has_card("P08"): bonus += 0.35
 	return RETURN_SPEED[weight] * minf(1.6,1.0+bonus) * (1.5 if bonus_left > 0 else 1.0)
 
-func delivery_points(info: Dictionary) -> int:
+func delivery_points(info: Dictionary, seconds_at_delivery := -1.0) -> int:
+	if seconds_at_delivery < 0.0: seconds_at_delivery = remaining
 	var points: int = info.points
 	if has_card("G02"): points = floori(points * 1.10)
 	if has_card("G01"): points += 5
@@ -189,7 +191,7 @@ func delivery_points(info: Dictionary) -> int:
 	if info.weight == 2 and has_card("P06"): points += 12
 	if heavy_streak >= 2 and has_card("P07"): points += 16
 	if streak % 3 == 0 and has_card("G04"): points += 15
-	if remaining <= 20 and has_card("G05"): points += 12
+	if seconds_at_delivery <= 20.0 + 1e-9 and has_card("G05"): points += 12
 	return points
 
 func move_platform(axis: float,dt: float) -> void:
@@ -216,8 +218,9 @@ func _extend(dt: float) -> void:
 		carried = target
 		reach = nearest
 		latch_time = motion_time
-		catch_depth = origin.y + nearest*ray.y
-		locked_jaw = jaw_at(catch_depth)
+		# Lift uses the captured target’s center; jaw size uses the mouth at contact.
+		catch_depth = hit_center(units[target]).y
+		locked_jaw = jaw_at(origin.y + nearest*ray.y)
 		phase = Phase.RETRACT
 		caught.emit()
 	else:
@@ -228,10 +231,12 @@ func _extend(dt: float) -> void:
 func _retract(dt: float) -> void:
 	var weight: int = 0 if carried < 0 else species[units[carried].type].weight
 	var speed := speed_for(false,weight)
+	var time_to_dock := reach / speed
 	reach = maxf(0.0, reach - dt * speed)
 	if reach > 0.0:
 		return
 	phase = Phase.SWING
+	catch_depth = 0.0
 	if carried < 0:
 		missed = true
 		streak = 0
@@ -249,12 +254,11 @@ func _retract(dt: float) -> void:
 	streak += 1
 	heavy_streak = heavy_streak+1 if weight >= 2 else 0
 	var info: Dictionary = species[slot.type]
-	var points := delivery_points(info)
+	var at_dock := remaining if bonus_left > 0.0 else maxf(0.0, remaining - time_to_dock)
+	var points := delivery_points(info, at_dock)
 	score += points
 	serial += 1
-	var xp: int = info.xp
-	if serial % 4 == 0 and has_card("G03"): xp += 1
-	profile.deliver(entry,serial,xp,bonus_left > 0 or remaining-dt >= 0.000001)
+	profile.deliver(entry,serial,info.xp,bonus_left > 0 or remaining-dt >= 0.000001)
 	departures.append({"kind":slot.type,"age":0.0,"origin":origin})
 	flashes.append({"age":0.0,"points":points,"row":serial % 3})
 	if flashes.size() > 3:
@@ -270,8 +274,11 @@ func _physics_process(delta: float) -> void:
 	while active and left > 0.000001:
 		var bonus := bonus_left > 0.0
 		var dt := minf(left, bonus_left if bonus else remaining)
-		if not bonus and number >= 7 and not sp_rolled and elapsed < 25:
-			dt = minf(dt, 25.0 - elapsed)
+		if not bonus:
+			if elapsed < 25.0 and ((number >= 7 and not sp_rolled) or has_card("S08")):
+				dt = minf(dt, 25.0 - elapsed)
+			if remaining > 30.0 and (has_card("S07") or has_card("P08")):
+				dt = minf(dt, remaining - 30.0)
 		if sp_left > 0 and carried != sp_index:
 			dt = minf(dt, sp_left)
 		step_game(dt, bonus)
@@ -293,11 +300,11 @@ func step_game(dt: float, bonus: bool) -> void:
 	motion_time += dt
 	walking = number >= 6 and phase == Phase.SWING and not is_zero_approx(Input.get_axis("move_left","move_right"))
 	if not bonus:
-		elapsed += dt
 		for i in units.size():
 			var slot: Dictionary = units[i]
 			if slot.cooldown > 0:
-				slot.cooldown = maxf(0.0,slot.cooldown-dt)
+				slot.cooldown -= dt
+				if slot.cooldown < 1e-9: slot.cooldown = 0.0
 			elif i != carried and slot.type in ["horse","jelly"]:
 				slot.travel += dt * level[slot.type]
 				slot.x = slot.spawn_x + 36.0 - absf(fposmod(slot.travel+36.0,144.0)-72.0)
@@ -323,6 +330,7 @@ func step_game(dt: float, bonus: bool) -> void:
 	if bonus:
 		bonus_left = maxf(0.0, bonus_left - dt)
 	else:
+		elapsed += dt
 		remaining = maxf(0.0, remaining - dt)
 	if sp_left > 0:
 		if carried == sp_index:
