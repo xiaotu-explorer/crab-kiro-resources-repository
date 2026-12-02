@@ -154,8 +154,10 @@ func ranges() -> void:
 		a.units = [target]
 		a.phase = Arena.Phase.EXTEND
 		a.active = true
+		var before_serial: int = a.serial
 		a._physics_process(0.12)
-		verify(a.carried == 0, id + " grazing catch")
+		# Exact event integration may finish a close catch within the same step.
+		verify(a.carried == 0 or a.serial == before_serial + 1, id + " grazing catch")
 		if id in ["R06","R08"]:
 			deliver("fish")
 			near(a.jaw_scale(), 1.0, id + " next cast only")
@@ -294,6 +296,10 @@ func run() -> void:
 	await selection_inputs()
 	verify(checked.size() == p.pool.size() and checked.size() == 30, "every configured card exercised")
 	a.free()
+	await process_frame
+	await process_frame
+	await create_timer(0.4).timeout
 	DirAccess.remove_absolute(path)
+	DirAccess.remove_absolute(path + "-settings")
 	print("BUFF: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)

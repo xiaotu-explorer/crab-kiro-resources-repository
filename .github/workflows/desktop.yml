@@ -6,8 +6,16 @@ on:
       - '.github/scripts/test_desktop.py'
       - '.github/workflows/desktop.yml'
   push:
-    tags: ['v0.4.1']
+    branches: [main]
+    paths:
+      - 'CrabKiro/project.godot'
+      - '.github/workflows/desktop.yml'
   workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish v0.5.0 from main only after both native builds pass'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -32,40 +40,89 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ matrix.os }}
-          path: dist/*.zip
+          path: |
+            dist/*.zip
+            dist/*.sha256
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: logs-${{ matrix.os }}
+          path: dist/logs/
+          if-no-files-found: warn
 
   release:
-    if: github.event_name == 'push' && github.ref == 'refs/tags/v0.4.1'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish))
     needs: native
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    concurrency:
+      group: release-v0.5.0
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
           pattern: desktop-*
           merge-multiple: true
           path: dist
-      - name: Publish tested archives
+      - name: Verify archive integrity and prepare checksums
+        run: |
+          grep -Fx 'config/version="0.5.0"' CrabKiro/project.godot
+          python - <<'PY'
+          from pathlib import Path
+          import hashlib, zipfile
+          root = Path("dist")
+          paths = sorted(root.glob("*.zip"))
+          assert {p.name for p in paths} == {"CrabKiro-0.5.0-macOS.zip", "CrabKiro-0.5.0-Windows-x64.zip"}
+          lines = []
+          for path in paths:
+              with path.open("rb") as f:
+                  digest = hashlib.file_digest(f, "sha256").hexdigest()
+              line = f"{digest}  {path.name}"
+              assert (root / (path.name + ".sha256")).read_text().strip() == line
+              with zipfile.ZipFile(path) as archive:
+                  assert archive.testzip() is None
+              lines.append(line)
+          (root / "SHA256SUMS.txt").write_text("\n".join(lines) + "\n", encoding="ascii")
+          PY
+      - name: Draft tested release and verify every attachment
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v0.4.1 --verify-tag --draft --title '敢蟹有你 v0.4.1 · BUFF 生效修复' --notes-file CrabKiro/RELEASE.md || gh release view v0.4.1 --json isDraft --jq '.isDraft' | grep -qx true
-          gh release upload v0.4.1 dist/*.zip --clobber
+          set -euo pipefail
+          # Never re-point a released tag or overwrite an already-published release.
+          tag=v0.5.0
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            test "$(git rev-list -n 1 "$tag")" = "$GITHUB_SHA"
+          else
+            git tag "$tag" "$GITHUB_SHA"
+            git push origin "refs/tags/$tag"
+          fi
+          if gh release view "$tag" --json isDraft --jq '.isDraft' > /tmp/kiro-is-draft; then
+            if ! grep -qx true /tmp/kiro-is-draft; then
+              echo "Existing release is published; refusing to replace its assets."
+              exit 1
+            fi
+          else
+            gh release create "$tag" --verify-tag --draft --title '敢蟹有你 v0.5.0 · M5 体验优化' --notes-file CrabKiro/RELEASE.md
+          fi
+          gh release upload "$tag" dist/*.zip dist/SHA256SUMS.txt --clobber
           python - <<'PY'
           from pathlib import Path
           import hashlib, json, subprocess
-          paths = sorted(Path("dist").glob("*.zip"))
-          assert {p.name for p in paths} == {"CrabKiro-0.4.1-macOS.zip","CrabKiro-0.4.1-Windows-x64.zip"}
-          release = json.loads(subprocess.check_output(["gh","release","view","v0.4.1","--json","assets,isDraft"]))
-          assert release["isDraft"]
-          assets = {a["name"]:a for a in release["assets"]}
+          paths = sorted(Path("dist").glob("*.zip")) + [Path("dist/SHA256SUMS.txt")]
+          release = json.loads(subprocess.check_output(["gh", "release", "view", "v0.5.0", "--json", "tagName,assets,isDraft"]))
+          assert release["tagName"] == "v0.5.0" and release["isDraft"]
+          assets = {a["name"]: a for a in release["assets"]}
           assert set(assets) == {p.name for p in paths}
           for p in paths:
               a = assets[p.name]
               with p.open("rb") as f:
-                  assert a["size"] == p.stat().st_size and a["digest"] == "sha256:"+hashlib.file_digest(f,"sha256").hexdigest()
+                  assert a["size"] == p.stat().st_size and a["digest"] == "sha256:" + hashlib.file_digest(f, "sha256").hexdigest()
           PY
-          gh release edit v0.4.1 --draft=false --latest
+          gh release edit "$tag" --draft=false --latest
+          gh release view "$tag" --json tagName,isDraft,url,assets
