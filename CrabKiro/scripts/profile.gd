@@ -2,6 +2,8 @@ extends RefCounted
 
 const Catalog = preload("res://scripts/catalog.gd")
 const MAX_LEVEL := 31
+const LAST_STAGE := 25
+const SAVE_VERSION := 3
 const STORY_AFTER := {10:["排查真凶"],20:["撕开真相"],25:["掀翻水族馆","真正的下班"]}
 var pool: Dictionary = Catalog.read_json("cards")
 var rng := RandomNumberGenerator.new()
@@ -12,34 +14,121 @@ var exists := false
 func _init(save_path := "user://progress.cfg") -> void:
 	path = save_path
 	state = defaults()
+	# A complete primary file takes precedence over an interrupted temporary write.
+	var stored: Variant = read_progress(path)
+	var recovered := false
+	# Never replace a readable future/unknown version with a stale temporary file.
+	if stored is Dictionary and not supported_version(stored):
+		return
+	if stored == null or not stored.has("unlocked"):
+		stored = read_progress(path + ".tmp")
+		recovered = true
+	if not stored is Dictionary or not stored.has("unlocked") or not supported_version(stored):
+		return
+	var version: int = safe_int(stored.get("version",0), -1)
+	if recovered and FileAccess.file_exists(path) and not preserve_unreadable_primary():
+		return
+	state.merge(stored, true)
+	# Validate before using legacy indices or passing card/story IDs to the UI.
+	state.unlocked = safe_int(state.unlocked, 1)
+	state.cards = known_ids(state.cards, pool.keys())
+	state.read_stories = known_ids(state.read_stories, story_ids())
+	if version == 0:
+		# The four-slot prototype used a linear, one-based level number.
+		var old := clampi(state.unlocked,1,21)
+		var slot := (old-1)%4+1
+		state.unlocked = mini(LAST_STAGE, floori((old-1)/4.0)*5 + (5 if slot==4 else slot))
+		state.cleared = old == 21
+		state.level = state.cards.size()+1
+		state.pending = []
+		for milestone in STORY_AFTER:
+			if milestone < state.unlocked or state.cleared:
+				for title in STORY_AFTER[milestone]:
+					if not state.read_stories.has(title):
+						state.read_stories.append(title)
+	if version <= 1:
+		state.destination = state.unlocked
+	normalize_progress()
+	exists = true
+	if version < SAVE_VERSION or recovered or state != stored:
+		save()
+
+func read_progress(file: String) -> Variant:
+	if not FileAccess.file_exists(file):
+		return null
 	var cfg := ConfigFile.new()
-	if cfg.load(path) == OK:
-		var stored = cfg.get_value("progress", "state", {})
-		if stored is Dictionary and int(stored.get("version",0)) in [0,1,2,3] and stored.has("unlocked"):
-			var version := int(stored.get("version",0))
-			state.merge(stored, true)
-			if version == 0:
-				# The four-slot prototype used a linear, one-based level number.
-				var old := clampi(state.unlocked,1,21)
-				var slot := (old-1)%4+1
-				state.unlocked = mini(25, floori((old-1)/4.0)*5 + (5 if slot==4 else slot))
-				state.cleared = old == 21
-				var known := []
-				for id in state.cards:
-					if pool.has(id) and not known.has(id): known.append(id)
-				state.cards = known
-				state.level = known.size()+1
-				state.pending = []
-				for milestone in STORY_AFTER:
-					if milestone < state.unlocked or state.cleared:
-						state.read_stories.append_array(STORY_AFTER[milestone])
-			if version <= 1: state.destination = state.unlocked
-			state.version = 3
-			exists = true
-			if version < 3: save()
+	if cfg.load(file) != OK:
+		return null
+	var saved: Variant = cfg.get_value("progress", "state", null)
+	return saved if saved is Dictionary else null
+
+func supported_version(saved: Dictionary) -> bool:
+	var value: Variant = saved.get("version", 0)
+	var version := safe_int(value, -1)
+	return (value is int or value is float) and value == version and version >= 0 and version <= SAVE_VERSION
+
+func preserve_unreadable_primary() -> bool:
+	var backup := path + ".unreadable"
+	var suffix := 1
+	while FileAccess.file_exists(backup):
+		backup = path + ".unreadable-" + str(suffix)
+		suffix += 1
+	if DirAccess.copy_absolute(path, backup) == OK:
+		return true
+	push_warning("暂未恢复临时进度：无法备份原存档。")
+	return false
+
+func has_stored_progress() -> bool:
+	# New game must confirm overwriting even a save this version cannot read.
+	return exists or FileAccess.file_exists(path) or FileAccess.file_exists(path + ".tmp")
+
+func safe_int(value: Variant, fallback: int) -> int:
+	if value is int:
+		return value
+	if value is float and is_finite(value):
+		return int(value)
+	return fallback
+
+func known_ids(value: Variant, allowed: Array) -> Array:
+	var result := []
+	if value is Array or value is PackedStringArray:
+		for id in value:
+			if id is String and allowed.has(id) and not result.has(id):
+				result.append(id)
+	return result
+
+func story_ids() -> Array:
+	var result := []
+	for titles in STORY_AFTER.values():
+		result.append_array(titles)
+	return result
+
+func normalize_progress() -> void:
+	state.version = SAVE_VERSION
+	for flag in ["cleared","story","tutorial","movement_tip"]:
+		if not state[flag] is bool:
+			state[flag] = false
+	state.unlocked = LAST_STAGE if state.cleared else clampi(state.unlocked, 1, LAST_STAGE)
+	state.destination = clampi(safe_int(state.destination, state.unlocked), 1, state.unlocked)
+	state.entry = maxi(0, safe_int(state.entry, 0))
+	state.last_delivery = maxi(0, safe_int(state.last_delivery, 0)) if state.entry > 0 else 0
+	state.entry_seed = maxi(0, safe_int(state.entry_seed, 0))
+	state.xp = maxi(0, safe_int(state.xp, 0))
+	state.internship_deliveries = posmod(safe_int(state.internship_deliveries, 0), 4) if state.cards.has("G03") else 0
+	state.story_queue = known_ids(state.story_queue, story_ids().filter(
+		func(title): return not state.read_stories.has(title)))
+	# Preserve the exact candidate list and order for a valid saved offer.
+	var pending := known_ids(state.pending, pool.keys())
+	state.pending = pending.filter(func(id): return is_eligible(id)).slice(0, 3)
+	var claimed_level: int = state.cards.size() + 1
+	state.level = clampi(safe_int(state.level, claimed_level), claimed_level, mini(MAX_LEVEL, claimed_level + 1))
+	# An unclaimed offer is evidence of one unlocked level even in an older save.
+	if not state.pending.is_empty() and state.level == claimed_level:
+		state.level = mini(MAX_LEVEL, claimed_level + 1)
+	update_offer()
 
 func defaults() -> Dictionary:
-	return {"version":3,"cleared":false,"read_stories":[],"story_queue":[],"story":false,"tutorial":false,"movement_tip":false,"unlocked":1,
+	return {"version":SAVE_VERSION,"cleared":false,"read_stories":[],"story_queue":[],"story":false,"tutorial":false,"movement_tip":false,"unlocked":1,
 		"destination":1,"level":1,"xp":0,"cards":[],"pending":[],"entry":0,"last_delivery":0,
 		"entry_seed":0,"internship_deliveries":0}
 
@@ -64,21 +153,23 @@ func start_entry(number: int) -> void:
 	save()
 
 func complete(number: int) -> void:
+	if number < 1 or number > LAST_STAGE: return
 	var first: bool = number == state.unlocked and not state.cleared
 	if first:
 		for title in STORY_AFTER.get(number, []):
 			if not state.read_stories.has(title) and not state.story_queue.has(title):
 				state.story_queue.append(title)
-	state.unlocked = maxi(state.unlocked,mini(number+1,25))
-	state.destination = mini(number+1,25)
-	if number == 25: state.cleared = true
+	state.unlocked = maxi(state.unlocked,mini(number+1,LAST_STAGE))
+	state.destination = mini(number+1,LAST_STAGE)
+	if number == LAST_STAGE: state.cleared = true
 	update_offer()
 	save()
 
 func read_scene(title: String) -> void:
 	if state.story_queue.is_empty() or state.story_queue.front() != title: return
 	state.story_queue.pop_front()
-	state.read_stories.append(title)
+	if not state.read_stories.has(title):
+		state.read_stories.append(title)
 	save()
 
 func threshold() -> int:
@@ -87,11 +178,14 @@ func threshold() -> int:
 func random_item(items: Array) -> String:
 	return items[rng.randi_range(0,items.size()-1)]
 
+func is_eligible(id: String) -> bool:
+	return pool.has(id) and not state.cards.has(id) and (id != "S04" or state.unlocked >= 6)
+
 func draw_offer() -> Array:
 	var buckets := {"speed":[],"power":[],"range":[],"general":[]}
 	var eligible := []
 	for id in pool:
-		if state.cards.has(id) or (id == "S04" and state.unlocked < 6):
+		if not is_eligible(id):
 			continue
 		buckets[pool[id].type].append(id)
 		eligible.append(id)
@@ -111,6 +205,8 @@ func draw_offer() -> Array:
 	return offer
 
 func update_offer() -> void:
+	if state.level == MAX_LEVEL:
+		state.xp = 0
 	if not state.pending.is_empty(): return
 	if state.level < MAX_LEVEL and state.level == state.cards.size()+1 and state.xp >= threshold():
 		state.xp -= threshold()
@@ -120,19 +216,22 @@ func update_offer() -> void:
 	if state.level == MAX_LEVEL:
 		state.xp = 0
 
-func deliver(entry: int, serial: int, amount: int, commit_now := true) -> void:
-	if state.entry != entry or serial <= state.last_delivery: return
+func deliver(entry: int, serial: int, amount: int, commit_now := true) -> int:
+	if entry <= 0 or state.entry != entry or serial <= state.last_delivery or serial <= 0 or amount < 0:
+		return 0
 	state.last_delivery = serial
+	var internship_bonus := 0
 	if state.level < MAX_LEVEL:
 		if state.cards.has("G03"):
 			state.internship_deliveries = (int(state.internship_deliveries) + 1) % 4
-			if state.internship_deliveries == 0: amount += 1
-		state.xp += amount
+			if state.internship_deliveries == 0: internship_bonus = 1
+		state.xp += amount + internship_bonus
 	update_offer()
 	if commit_now: save()
+	return internship_bonus
 
 func choose(id: String) -> void:
-	if state.pending.has(id):
+	if state.pending.has(id) and is_eligible(id):
 		state.cards.append(id)
 		state.pending = []
 		update_offer()

@@ -158,11 +158,15 @@ func movement_and_goals() -> void:
 	a.cast()
 	a._physics_process(DT)
 	check(a.origin.x==x and a.phase==a.Phase.EXTEND,"cast locks horizontal position")
+	var locked := true
 	while a.phase!=a.Phase.SWING:
 		a._physics_process(DT)
+		# Movement is still locked during every extend/retract interval. Any
+		# residual frame time after the exact instant of docking may move KIRO.
+		if a.phase!=a.Phase.SWING: locked = locked and a.origin.x==x
 		if game.screen=="cards": game.pick_card(0)
 		if not a.active: break
-	check(a.origin.x==x,"retraction locks horizontal position")
+	check(locked and a.origin.x >= x and a.origin.x-x <= 250.0*DT + 0.001,"retraction locks horizontal position until actual dock")
 	Input.action_release("move_right")
 	var bindings := InputMap.action_get_events("move_left")
 	check(bindings[0].physical_keycode==KEY_A and bindings[1].keycode==KEY_LEFT,"A and left arrow mapped")
